@@ -86,12 +86,12 @@ st.markdown(
 # Header for the Wikipedia bot
 st.markdown("""
     <h3 style='text-align: left; color: white; padding-top: 35px; border-bottom: 3px solid blue;'>
-        Discover Knowledge with WikiBot 🌐📚
+        Discover Knowledge with WisdomAI 🌐📚
     </h3>""", unsafe_allow_html=True)
 
 # Sidebar message
 side_bar_message = """
-Hi! 👋 I'm WikiBot, your companion for exploring Wikipedia. 
+Hi! 👋 I'm WisdomAI, your companion for exploring Wikipedia. 
 Here's how I can help you:
 1. **Summaries of Topics** 📖
 2. **In-depth Information** 🔍
@@ -102,12 +102,12 @@ Just ask me about any topic, and I’ll help you browse Wikipedia!
 """
 
 with st.sidebar:
-    st.title('WikiBot🤖: Your Wikipedia Companion')
+    st.title('WisdomAI🤖: A Wikipedia Companion Chatbot')
     st.markdown(side_bar_message)
 
 # Initial message for main chat area
 initial_message = """
-    Hello! I'm WikiBot🤖
+    Hello! I'm WisdomAI🤖
     What's on your mind?:\n 
      📘 "Cricket?"\n 
      📘 "Machine Learning?"\n 

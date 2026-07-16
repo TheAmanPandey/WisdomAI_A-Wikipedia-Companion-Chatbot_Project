@@ -14,7 +14,7 @@ def get_wiki(search):
 
     # send GET request to URL and parse HTML content
     headers = {
-    "User-Agent": "WikiBot/1.0 (https://github.com/ari-adaikalam/WikiBot; pandeyamam6174@gmail.com)"
+    "User-Agent": "WikiBot/1.0 (https://github.com/TheAmanPandey/WisdomAI_A-Wikipedia-Companion-Chatbot_Project; example@gmail.com)"
     }
     response = requests.get(url,headers=headers)
     soup = BeautifulSoup(response.content, "html.parser")
