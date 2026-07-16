@@ -11,7 +11,7 @@ The project involves:
 - **Hugging Face's `sentence-transformers/all-MiniLM-L6-v2` Model**: Creates text embeddings.
 - **Chroma Vector Database**: Efficiently stores and retrieves text embeddings for semantic search.
 - **LangChain**: Integrates the language model (LLM) with the vector database.
-- **`Meta-Llama-3-8B-Instruct` Model with HuggingFace API**: Provides the processing power for natural language understanding.
+- **`Qwen/Qwen2.5-7B-Instruct` Model with HuggingFace API**: Provides the processing power for natural language understanding.
 - **Directive-based prompt pattern**: Guides the language model on how to generate appropriate responses based on the query context and user interaction directives.
 
 ## Architecture Overview
