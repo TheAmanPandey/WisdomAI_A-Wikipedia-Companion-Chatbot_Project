@@ -16,7 +16,13 @@ The project involves:
 
 ## Architecture Overview
 
+<img width="1907" height="906" alt="image" src="https://github.com/TheAmanPandey/WisdomAI_A-Wikipedia-Companion-Chatbot_Project/blob/main/assets/image0.png" />
+
 ## Let's Chat!
+
+<img width="1907" height="906" alt="image" src="https://github.com/TheAmanPandey/WisdomAI_A-Wikipedia-Companion-Chatbot_Project/blob/main/assets/image1.png"/>
+<img width="1907" height="906" alt="image" src="https://github.com/TheAmanPandey/WisdomAI_A-Wikipedia-Companion-Chatbot_Project/blob/main/assets/image2.png"/>
+<img width="1907" height="906" alt="image" src="https://github.com/TheAmanPandey/WisdomAI_A-Wikipedia-Companion-Chatbot_Project/blob/main/assets/image3.png"/>
 
 ## Instructions on How to Setup and Run
 
