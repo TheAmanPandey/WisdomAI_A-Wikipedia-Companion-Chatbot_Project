@@ -1,0 +1,14 @@
+streamlit==1.36.0
+chromadb==0.5.3
+protobuf==3.20.*
+pypdf==4.2.0
+python-dotenv
+beautifulsoup4
+requests
+
+langchain
+langchain-community
+langchain-classic
+langchain-core
+langchain-huggingface
+huggingface_hub
