@@ -1,18 +1,16 @@
 # WisdomAI🤖: A Wikipedia Companion Chatbot
 
 ## Overview
-The objective of this project is to build a Wikipedia-based chatbot, WisdomAI🤖, using `Retrieval-Augmented Generation (RAG)`. The chatbot leverages LangChain, HuggingFace models, and a Chroma vector store to answer user queries based on real-time retrieval of Wikipedia articles. By combining large language models with retrieval techniques, WikiBot provides contextually relevant and accurate answers to user queries, effectively utilizing Wikipedia data.
+The objective of this project is to build a Wikipedia-based chatbot, WisdomAI🤖, using `Retrieval-Augmented Generation (RAG)`. The chatbot leverages the MediaWiki API, `sentence-transformers`, `ChromaDB`, and Google's Gemini API to answer user queries based on real-time retrieval of Wikipedia articles. By combining large language models with semantic retrieval, WisdomAI provides contextually relevant and accurate answers grounded in Wikipedia content.
 
 The project involves:
 
 - **Streamlit**: Delivers an interactive user interface for real-time user interaction.
-- **Requests and Beautiful Soup libs**: `requests` fetches the HTML content of the specific **`Wikipedia`** page, while `Beautiful Soup` extracts main content from it.
-- **RecursiveTextSplitter**: Splits the text content scrapped from **Wikipedia** into manageable chunks.
-- **Hugging Face's `sentence-transformers/all-MiniLM-L6-v2` Model**: Creates text embeddings.
-- **Chroma Vector Database**: Efficiently stores and retrieves text embeddings for semantic search.
-- **LangChain**: Integrates the language model (LLM) with the vector database.
-- **`Qwen/Qwen2.5-7B-Instruct` Model with HuggingFace API**: Provides the processing power for natural language understanding.
-- **Directive-based prompt pattern**: Guides the language model on how to generate appropriate responses based on the query context and user interaction directives.
+- **MediaWiki API (`requests`)**: Searches Wikipedia and retrieves clean, plain-text article extracts.
+- **Paragraph-aware Text Chunking**: Splits Wikipedia articles into manageable overlapping chunks.
+- **`sentence-transformers/all-MiniLM-L6-v2`**: Generates normalized text embeddings locally.
+- **ChromaDB (`PersistentClient`)**: Stores and retrieves text embeddings for topic-scoped semantic search.
+- **Google Gemini API (`google-genai`, `gemini-3.5-flash-lite`)**: Generates grounded responses from the retrieved context.
 
 ## Architecture Overview
 
@@ -44,13 +42,13 @@ pip install chromadb
 pip install pysqlite3_wheels-0.5.0-cp311-cp311-win_amd64
 ```
 
-### Step 2: Launch Wiki_Bot
+### Step 2: Launch WisdomAI
 
-1. **Set Up API Key**: Ensure your HuggingFace API Token is in the .env file
+1. **Set Up API Key**: Add your Google Gemini API key to a `.env` file in the project root:
 ```bash
-HUGGINGFACEHUB_API_TOKEN = "<HUGGINGFACEHUB_API_TOKEN>"
+GEMINI_API_KEY="your_gemini_api_key_here"
 ```
-2. **Launch**: After setting up the API Key, launch the Wiki Bot interface by running:
+2. **Launch**: After setting up the API key, launch the Streamlit interface by running:
 ```bash
 streamlit run wikibot.py
 ```

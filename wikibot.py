@@ -1,169 +1,182 @@
-import streamlit as st
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
-from langchain_huggingface import HuggingFaceEndpoint, ChatHuggingFace
-from langchain_core.prompts import PromptTemplate
-from langchain_classic.chains import RetrievalQA
-import warnings
-warnings.filterwarnings("ignore")
-import os
-from dotenv import load_dotenv
-from vector_embeddings import vector
-import sys
-try:
-    __import__('pysqlite3')
-    sys.modules['sqlite3'] = sys.modules.pop('pysqlite3')
-except KeyError:
-    # Already swapped in an earlier Streamlit rerun within this process — safe to skip
-    pass
+"""WisdomAI - a Wikipedia-grounded conversational chatbot."""
+from __future__ import annotations
 
-# Load environment variables from .env file
+import os
+import streamlit as st
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+
+from vector_embeddings import index_topic, retrieve
+
 load_dotenv()
 
-data_directory = os.path.join(os.path.dirname(__file__), "data")
-
-os.environ["HUGGINGFACEHUB_API_TOKEN"] = os.getenv("HUGGINGFACEHUB_API_TOKEN")
-# st.secrets["huggingface_api_token"] # Don't forget to add your hugging face token
-# Ensure the data directory exists
-if not os.path.exists(data_directory):
-    os.makedirs(data_directory)
-embedding_model = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-# Load the vector store from disk
-vector_store = Chroma(embedding_function=embedding_model, persist_directory=data_directory)
-
-base_llm = HuggingFaceEndpoint(
-    repo_id="Qwen/Qwen2.5-7B-Instruct",
-    task="text-generation",
-    provider="auto",
-    temperature=1,
-    max_new_tokens=1024,
-    huggingfacehub_api_token=os.getenv("HUGGINGFACEHUB_API_TOKEN"),
+st.set_page_config(
+    page_title="WisdomAI - Wikipedia Companion",
+    page_icon="📚",
+    layout="centered",
 )
 
-hf_hub_llm = ChatHuggingFace(llm=base_llm)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+if not GEMINI_API_KEY:
+    try:
+        GEMINI_API_KEY = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        GEMINI_API_KEY = ""
 
-prompt_template = """
-You are an intelligent Wikipedia-based chatbot. Your task is to respond to user queries using only the information 
-scraped from the Wikipedia page. Provide clear, concise, and direct answers that are relevant to the question, based on 
-the content of the Wikipedia article. Avoid adding any external information or unrelated content.
+MODEL_ID = os.getenv("GEMINI_MODEL_ID", "gemini-3.5-flash-lite")
 
-Article Context: {context}
+@st.cache_resource
+def get_gemini_client(api_key: str):
+    if not api_key:
+        return None
+    return genai.Client(api_key=api_key)
 
-User Question: {question}
+def generate_answer(question: str, topic: str, history: list[dict], sources: list[dict]) -> str:
+    client = get_gemini_client(GEMINI_API_KEY)
+    if client is None:
+        raise RuntimeError(
+            "Gemini API key is missing. Add GEMINI_API_KEY "
+            "to your .env file or Streamlit secrets."
+        )
+    if not sources:
+        return "I couldn't find relevant information in the indexed article. Try rephrasing your question."
 
-Answer:
-"""
+    context_parts = []
+    for i, item in enumerate(sources, start=1):
+        context_parts.append(f"[Source {i}]\n{item['text']}")
+    context = "\n\n".join(context_parts)
 
-custom_prompt = PromptTemplate(template=prompt_template, input_variables=["context", "question"])
+    # Format recent history + current question into a prompt
+    history_text = "\n".join(
+        f"{m['role'].capitalize()}: {m['content']}"
+        for m in history[-6:]
+        if m["role"] in ("user", "assistant")
+    )
 
-rag_chain = RetrievalQA.from_chain_type(
-    llm=hf_hub_llm, 
-    chain_type="stuff", 
-    retriever=vector_store.as_retriever(top_k=3),  # retriever is set to fetch top 3 results
-    chain_type_kwargs={"prompt": custom_prompt})
+    prompt = (
+        f"Selected Wikipedia article: {topic}\n\n"
+        f"Recent conversation:\n{history_text}\n\n"
+        f"Retrieved context:\n{context}\n\n"
+        f"Question: {question}\n\n"
+        "Answer the question based only on the retrieved context."
+    )
 
-def get_response(question):
-    result = rag_chain({"query": question})
-    response_text = result["result"]
-    answer_start = response_text.find("Answer:") + len("Answer:")
-    answer = response_text[answer_start:].strip()
-    return answer
+    response = client.models.generate_content(
+        model=MODEL_ID,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=(
+                "You are WisdomAI, a careful Wikipedia companion. "
+                "Answer using only the supplied Wikipedia context. "
+                "If the context does not contain the answer, say so clearly. "
+                "Do not invent facts. Be clear and concise."
+            ),
+            temperature=0.2,
+            max_output_tokens=700,
+        ),
+    )
+    return response.text.strip()
 
-# Streamlit app
-# Remove whitespace from the top of the page and sidebar
-st.markdown(
-    """
-    <style>
-        .appview-container .main .block-container {{
-            padding-top: {padding_top}rem;
-            padding-bottom: {padding_bottom}rem;
-        }}
-    </style>
-    """.format(padding_top=1, padding_bottom=1),
-    unsafe_allow_html=True,
-)
+def reset_chat():
+    st.session_state.messages = []
+    st.session_state.topic_title = None
+    st.session_state.topic_url = None
+    st.session_state.topic_loaded = False
 
-# Header for the Wikipedia bot
-st.markdown("""
-    <h3 style='text-align: left; color: white; padding-top: 35px; border-bottom: 3px solid blue;'>
-        Discover Knowledge with WisdomAI 🌐📚
-    </h3>""", unsafe_allow_html=True)
-
-# Sidebar message
-side_bar_message = """
-Hi! 👋 I'm WisdomAI, your companion for exploring Wikipedia. 
-Here's how I can help you:
-1. **Summaries of Topics** 📖
-2. **In-depth Information** 🔍
-3. **Related Articles** 🌐
-4. **Quick Facts** 💡
-
-Just ask me about any topic, and I’ll help you browse Wikipedia!
-"""
+st.title("WisdomAI 📚")
+st.caption("Your conversational companion for exploring Wikipedia.")
 
 with st.sidebar:
-    st.title('WisdomAI🤖: A Wikipedia Companion Chatbot')
-    st.markdown(side_bar_message)
+    st.header("Explore a topic")
+    topic_input = st.text_input(
+        "Wikipedia topic",
+        placeholder="e.g. Machine learning",
+        key="topic_input",
+    )
+    load_clicked = st.button("Load Wikipedia article", use_container_width=True)
+    if st.button("Clear conversation", use_container_width=True):
+        st.session_state.messages = []
+        st.rerun()
 
-# Initial message for main chat area
-initial_message = """
-    Hello! I'm WisdomAI🤖
-    What's on your mind?:\n 
-     📘 "Cricket?"\n 
-     📘 "Machine Learning?"\n 
-     📘 "Mathematics?"\n 
-     📘 "Donald Trump?"\n 
-     📘 "Jackie Chan?" 
-"""
-# Store LLM generated responses
-if "messages" not in st.session_state.keys():
-    st.session_state.messages = [{"role": "assistant", "content": initial_message}]
+    st.divider()
+    st.markdown(
+        "Enter a topic and load its Wikipedia article. "
+        "Then ask questions grounded in the retrieved article content."
+    )
 
-# Display or clear chat messages
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+if "topic_title" not in st.session_state:
+    st.session_state.topic_title = None
+if "topic_url" not in st.session_state:
+    st.session_state.topic_url = None
+if "topic_loaded" not in st.session_state:
+    st.session_state.topic_loaded = False
+
+if load_clicked:
+    if not topic_input.strip():
+        st.sidebar.warning("Enter a topic first.")
+    else:
+        with st.spinner("Searching Wikipedia and indexing the article..."):
+            try:
+                result = index_topic(topic_input.strip())
+                st.session_state.topic_title = result["title"]
+                st.session_state.topic_url = result["url"]
+                st.session_state.topic_loaded = True
+                st.session_state.messages = []
+                st.success(
+                    f"Loaded **{result['title']}** ({result['chunks']} text chunks)."
+                )
+            except Exception as exc:
+                st.error(f"Could not load the article: {exc}")
+
+if st.session_state.topic_loaded:
+    st.info(f"Current article: **{st.session_state.topic_title}**")
+    st.markdown(f"[Open Wikipedia article]({st.session_state.topic_url})")
+else:
+    st.markdown(
+        "👈 Choose a Wikipedia topic in the sidebar and select **Load Wikipedia article**."
+    )
+
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-#def clear_chat_history():
-#    st.session_state.messages.clear()
-#    st.session_state.messages = [{"role": "assistant", "content": initial_message}]
-#st.button('Clear Chat', on_click=clear_chat_history)
+if st.session_state.topic_loaded:
+    question = st.chat_input("Ask a question about this article...")
+    if question:
+        st.session_state.messages.append({"role": "user", "content": question})
+        with st.chat_message("user"):
+            st.markdown(question)
 
-# User-provided prompt
-if prompt := st.chat_input():
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-            st.markdown(prompt)
-    if len(st.session_state.messages) == 2:
         with st.chat_message("assistant"):
-            with st.spinner("Hold on, I'm fetching the Data from WIKIPEDIA..."):
-                name = st.session_state.messages[1]["content"]
-                formatted_name = "_".join([word.capitalize() for word in name.split()])
-                vector(formatted_name)
-                response = f"Data Fetched! What do you want to know about {prompt}?"
-                placeholder = st.empty()
-                full_response = response
-                placeholder.markdown(full_response)
-        message = {"role": "assistant", "content": full_response}
-        st.session_state.messages.append(message)
-        
-# Generate a new response if last message is not from assistant
-if st.session_state.messages[-1]["role"] != "assistant" and len(st.session_state.messages) > 2:
-    with st.chat_message("assistant"):
-        with st.spinner("Hold on, Thinking..."):
-            name = st.session_state.messages[1]["content"]
-            formatted_name = "_".join([word.capitalize() for word in name.split()])
-            if not prompt.endswith('?'):
-                prompt += '?'
-            prompt1 = f"{prompt} ({formatted_name})"
-            response = get_response(prompt1)
-            placeholder = st.empty()
-            full_response = response  # Directly use the response
-            placeholder.markdown(full_response)
-    message = {"role": "assistant", "content": full_response}
-    st.session_state.messages.append(message)
+            with st.spinner("Finding relevant passages and generating an answer..."):
+                try:
+                    retrieved = retrieve(
+                        question,
+                        st.session_state.topic_title,
+                        k=4,
+                    )
+                    answer = generate_answer(
+                        question,
+                        st.session_state.topic_title,
+                        st.session_state.messages[:-1],
+                        retrieved,
+                    )
+                    st.markdown(answer)
 
-if st.button("End Chat and Exit"):
-    st.write("Thank you for chatting! Goodbye!")
-    st.stop()
-    sys.exit()
+                    if retrieved:
+                        with st.expander("Sources used"):
+                            seen = set()
+                            for item in retrieved:
+                                meta = item["metadata"]
+                                url = meta.get("url", st.session_state.topic_url)
+                                if url not in seen:
+                                    st.markdown(f"- [{meta.get('title', 'Wikipedia article')}]({url})")
+                                    seen.add(url)
+                except Exception as exc:
+                    answer = f"Sorry, I couldn't generate an answer. Details: {exc}"
+                    st.error(answer)
+
+        st.session_state.messages.append({"role": "assistant", "content": answer})

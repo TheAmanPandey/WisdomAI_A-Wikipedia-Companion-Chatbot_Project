@@ -1,32 +1,74 @@
+"""Wikipedia article retrieval using the MediaWiki API."""
+from __future__ import annotations
+
 import requests
-from bs4 import BeautifulSoup
 
-def get_wiki(search):
-    # set language to English (default is auto-detect)
-    lang = "en"
+API_URL = "https://en.wikipedia.org/w/api.php"
+HEADERS = {
+    "User-Agent": "WisdomAI/2.0 (Wikipedia companion chatbot; educational project)"
+}
 
-    """
-    scrape wikipedia page of the requested query
-    """
+class WikipediaError(RuntimeError):
+    pass
 
-    # create URL based on user input and language
-    url = f"https://{lang}.wikipedia.org/wiki/{search}"
+def search_wikipedia(topic: str) -> dict:
+    topic = (topic or "").strip()
+    if not topic:
+        raise WikipediaError("Please enter a Wikipedia topic.")
 
-    # send GET request to URL and parse HTML content
-    headers = {
-    "User-Agent": "WikiBot/1.0 (https://github.com/TheAmanPandey/WisdomAI_A-Wikipedia-Companion-Chatbot_Project; example@gmail.com)"
+    params = {
+        "action": "query",
+        "list": "search",
+        "srsearch": topic,
+        "srlimit": 1,
+        "format": "json",
     }
-    response = requests.get(url,headers=headers)
-    soup = BeautifulSoup(response.content, "html.parser")
+    try:
+        response = requests.get(API_URL, params=params, headers=HEADERS, timeout=20)
+        response.raise_for_status()
+        results = response.json().get("query", {}).get("search", [])
+    except requests.RequestException as exc:
+        raise WikipediaError(f"Could not contact Wikipedia: {exc}") from exc
+    except ValueError as exc:
+        raise WikipediaError("Wikipedia returned an invalid response.") from exc
 
-    # extract main content of page
-    content_div = soup.find(id="mw-content-text")
+    if not results:
+        raise WikipediaError(f"No Wikipedia article was found for '{topic}'.")
 
-    # extract all paragraphs of content
-    paras = content_div.find_all('p')
+    return results[0]
 
-    # concatenate paragraphs into full page content
-    full_page_content = ""
-    for para in paras:
-        full_page_content += para.text
-    return full_page_content
+def get_wiki(topic: str) -> dict:
+    """Return article title, plain text, and canonical URL."""
+    result = search_wikipedia(topic)
+    page_title = result["title"]
+
+    params = {
+        "action": "query",
+        "prop": "extracts",
+        "explaintext": 1,
+        "exsectionformat": "plain",
+        "redirects": 1,
+        "titles": page_title,
+        "format": "json",
+    }
+    try:
+        response = requests.get(API_URL, params=params, headers=HEADERS, timeout=30)
+        response.raise_for_status()
+        pages = response.json().get("query", {}).get("pages", {})
+    except requests.RequestException as exc:
+        raise WikipediaError(f"Could not download the article: {exc}") from exc
+    except ValueError as exc:
+        raise WikipediaError("Wikipedia returned an invalid article response.") from exc
+
+    page = next(iter(pages.values()), {})
+    content = page.get("extract", "").strip()
+    if not content:
+        raise WikipediaError("The selected Wikipedia page contains no extractable text.")
+
+    canonical_title = page.get("title", page_title)
+    url = "https://en.wikipedia.org/wiki/" + requests.utils.quote(
+        canonical_title.replace(" ", "_"), safe="()_"
+    )
+    # Remove excessive blank lines while retaining section headings.
+    content = "\n".join(line.strip() for line in content.splitlines() if line.strip())
+    return {"title": canonical_title, "content": content, "url": url}
